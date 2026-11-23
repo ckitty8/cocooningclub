@@ -10,7 +10,9 @@ import Requis from "@/components/Requis";
 
 // Filet de sécurité : si fetchProfile reste en attente plus longtemps
 // que ça après un signIn réussi, on débloque l'UI avec un message clair.
-const PROFILE_LOAD_TIMEOUT_MS = 10000;
+// Délai avant d'afficher « Connexion en attente trop longue » (23/11 : porté de 10 à 30 s, Supabase ayant
+// parfois mis 12 s à accepter un mot de passe ; la lecture du profil réessaie elle-même jusqu'à 3 fois).
+const PROFILE_LOAD_TIMEOUT_MS = 30000;
 
 const Login = () => {
   const { signIn, user, profile, role, loading: authLoading } = useAuth();
@@ -70,7 +72,7 @@ const Login = () => {
     stuckTimerRef.current = setTimeout(() => {
       if (!awaitingProfileRef.current) return;
       stopAwaiting();
-      setError("Connexion en attente trop longue. Réessaie ou contacte l'administrateur.");
+      setError("La connexion prend plus de temps que prévu (le serveur est lent en ce moment). Réessaie dans un instant.");
     }, PROFILE_LOAD_TIMEOUT_MS);
 
     const { error } = await signIn(email, password);

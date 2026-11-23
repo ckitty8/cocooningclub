@@ -149,17 +149,34 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("profil")).toHaveTextContent("aucun");
   });
 
-  it("requête sans réponse : abandon au bout de 5 s au lieu de bloquer l'interface", async () => {
+  it("requête sans réponse : 3 essais de 8 s puis abandon, au lieu de bloquer l'interface", async () => {
     mocks.maybeSingle.mockReturnValue(new Promise(() => {}));
     monter();
     emettre("SIGNED_IN", SESSION);
     await attendreProfil();
     expect(screen.getByTestId("etat")).toHaveTextContent("chargement");
 
-    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await act(() => vi.advanceTimersByTimeAsync(16000));
+    expect(screen.getByTestId("etat")).toHaveTextContent("chargement"); // encore un essai en cours
 
+    await act(() => vi.advanceTimersByTimeAsync(8000));
     expect(screen.getByTestId("etat")).toHaveTextContent("pret");
     expect(screen.getByTestId("profil")).toHaveTextContent("aucun");
+    expect(mocks.maybeSingle).toHaveBeenCalledTimes(3);
+  });
+
+  it("serveur lent (23/11) : le profil arrive au 2e essai, la connexion aboutit", async () => {
+    mocks.maybeSingle
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValueOnce({ data: { id: "u1", role: "administrateur", prenom: "Test", nom: "Test", est_actif: true }, error: null });
+    monter();
+    emettre("SIGNED_IN", SESSION);
+    await attendreProfil();
+
+    await act(() => vi.advanceTimersByTimeAsync(8000));
+
+    expect(screen.getByTestId("etat")).toHaveTextContent("pret");
+    expect(screen.getByTestId("profil")).not.toHaveTextContent("aucun");
   });
 
   it("déconnexion : le profil est effacé", async () => {

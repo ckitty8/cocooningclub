@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { withTimeout } from "@/utils/withTimeout";
+
+const TENTATIVES_PROFIL = 3;
+const DELAI_PROFIL_MS = 8000;
 import { AuthContext, type Profile } from "@/contexts/auth";
 import { estRoleSimulable, roleEffectif, roleReelDe, type RoleSimulable } from "@/lib/roles";
 import { estOffreSimulee, type OffreSimulee } from "@/lib/droits";
@@ -81,22 +84,33 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     ecrireOffreSimulee(offre);
   };
 
+  // Lecture du profil : jusqu'à 3 tentatives de 8 s (23/11 : Supabase a mis jusqu'à 12 s à répondre,
+  // une seule tentative de 5 s laissait la personne bloquée sur la page de connexion).
   const fetchProfile = async (userId: string) => {
     try {
-      // maybeSingle() : pas d'erreur PGRST116 si aucune ligne (cas
-      // auth.users.id ≠ utilisateurs.id), on récupère juste data = null.
-      const { data, error } = await withTimeout(
-        supabase
-          .from("utilisateurs")
-          .select("*")
-          .eq("id", userId)
-          .maybeSingle()
-      );
-      if (error) console.error("fetchProfile error:", error.message, error.code);
-      setProfile((data as Profile) ?? null);
-    } catch (err) {
-      console.error("[AuthContext.fetchProfile] error:", err);
-      setProfile(null);
+      for (let tentative = 1; tentative <= TENTATIVES_PROFIL; tentative++) {
+        try {
+          // maybeSingle() : pas d'erreur PGRST116 si aucune ligne (cas
+          // auth.users.id ≠ utilisateurs.id), on récupère juste data = null.
+          const { data, error } = await withTimeout(
+            supabase
+              .from("utilisateurs")
+              .select("*")
+              .eq("id", userId)
+              .maybeSingle(),
+            DELAI_PROFIL_MS,
+          );
+          if (error) {
+            console.error("fetchProfile error:", error.message, error.code);
+            if (tentative < TENTATIVES_PROFIL) continue; // erreur passagère du serveur : on réessaie
+          }
+          setProfile((data as Profile) ?? null);
+          return;
+        } catch (err) {
+          console.error(`[AuthContext.fetchProfile] tentative ${tentative} :`, err);
+          if (tentative === TENTATIVES_PROFIL) setProfile(null);
+        }
+      }
     } finally {
       setLoading(false);
     }
