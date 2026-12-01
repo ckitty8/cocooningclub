@@ -528,7 +528,9 @@ export type Database = {
           cree_le: string
           email: string | null
           id: string
+          indesirable: boolean
           lu: boolean
+          motif_indesirable: string | null
           reponses: Json | null
           telephone: string | null
         }
@@ -536,7 +538,9 @@ export type Database = {
           cree_le?: string
           email?: string | null
           id?: string
+          indesirable?: boolean
           lu?: boolean
+          motif_indesirable?: string | null
           reponses?: Json | null
           telephone?: string | null
         }
@@ -544,7 +548,9 @@ export type Database = {
           cree_le?: string
           email?: string | null
           id?: string
+          indesirable?: boolean
           lu?: boolean
+          motif_indesirable?: string | null
           reponses?: Json | null
           telephone?: string | null
         }

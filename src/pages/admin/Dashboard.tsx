@@ -125,6 +125,14 @@ const Dashboard = () => {
     // consomme). On factorise juste pour ne pas répéter le nom de table.
     const visites = () => supabase.from("visites_site");
 
+    // Messages non lus hors indésirables ; sans la colonne (migration 20261201000000 pas encore appliquée),
+    // on compte comme avant.
+    const compterMessagesNonLus = async () => {
+      const nonLus = () => supabase.from("contact_messages").select("id", { count: "exact", head: true }).eq("lu", false);
+      const res = await nonLus().eq("indesirable", false);
+      return res.error ? nonLus() : res;
+    };
+
     const fetchAll = async () => {
       try {
         const today = new Date().toISOString().slice(0, 10);
@@ -137,7 +145,7 @@ const Dashboard = () => {
           supabase.from("inscriptions").select("id", { count: "exact", head: true }).eq("statut", "en_attente"),
           supabase.from("ateliers").select("id", { count: "exact", head: true })
             .in("statut", ["publie", "complet"]).gte("date_atelier", today),
-          supabase.from("contact_messages").select("id", { count: "exact", head: true }).eq("lu", false),
+          compterMessagesNonLus(),
           supabase.from("ateliers")
             .select("id, titre, date_atelier, heure_debut, lieu, adresse, places_max, places_disponibles, statut")
             .in("statut", ["publie", "complet"]).gte("date_atelier", today)

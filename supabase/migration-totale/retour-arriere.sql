@@ -18,6 +18,46 @@ BEGIN
 END
 $$;
 DROP FUNCTION IF EXISTS private.purger_donnees_anciennes();
+-- Messages indésirables (20261201000000) : les messages mis de côté reviennent dans « Messages reçus » ;
+-- le contrôle des messages de contact revient à celui de 20261016000000 (sans limite par téléphone).
+CREATE OR REPLACE FUNCTION private.valider_contact_message()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_catalog
+AS $f$
+DECLARE
+  v_valeur TEXT;
+BEGIN
+  IF NOT private.est_client_non_admin() THEN
+    RETURN NEW;
+  END IF;
+  NEW.email     := NULLIF(trim(NEW.email), '');
+  NEW.telephone := NULLIF(trim(NEW.telephone), '');
+  IF NEW.email IS NOT NULL AND NOT private.email_valide(NEW.email) THEN
+    RAISE EXCEPTION 'Adresse email invalide.';
+  END IF;
+  IF NEW.telephone IS NOT NULL AND NOT private.telephone_valide(NEW.telephone) THEN
+    RAISE EXCEPTION 'Numéro de téléphone invalide.';
+  END IF;
+  IF NEW.reponses IS NULL OR jsonb_typeof(NEW.reponses) <> 'object'
+     OR (SELECT count(*) FROM jsonb_object_keys(NEW.reponses)) > 30 THEN
+    RAISE EXCEPTION 'Message invalide.';
+  END IF;
+  FOR v_valeur IN SELECT value FROM jsonb_each_text(NEW.reponses) LOOP
+    IF length(v_valeur) > 2000 THEN
+      RAISE EXCEPTION 'Votre message est trop long (2 000 caractères maximum par champ).';
+    END IF;
+  END LOOP;
+  PERFORM private.verifier_limite_envois('contact', 'ip:' || private.ip_client(), 5, INTERVAL '1 hour');
+  PERFORM private.verifier_limite_envois('contact', 'email:' || lower(NEW.email), 3, INTERVAL '1 hour');
+  PERFORM private.verifier_limite_envois('contact', 'global', 30, INTERVAL '1 hour');
+  RETURN NEW;
+END;
+$f$;
+REVOKE EXECUTE ON FUNCTION private.valider_contact_message() FROM PUBLIC;
+DROP FUNCTION IF EXISTS private.motif_contact_indesirable(UUID, TEXT, TEXT, JSONB, TIMESTAMPTZ);
+DROP INDEX IF EXISTS public.idx_contact_messages_telephone;
+ALTER TABLE public.contact_messages DROP COLUMN IF EXISTS indesirable, DROP COLUMN IF EXISTS motif_indesirable;
 -- Affichage public des ateliers (20261117000001) : le réglage est perdu (le site revient à l'affichage par défaut).
 DROP TABLE IF EXISTS public.parametres_affichage_ateliers;
 -- Envies d'ateliers (20261117000000) : les envies reçues et le plafond du matériel sont perdus.
