@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect } from "react";
+import { Suspense, lazy, useEffect, useRef } from "react";
+import { FRAGMENT_INITIAL, estLienRecuperation } from "@/lib/lienAuth";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/contexts/AuthContext";
@@ -97,11 +98,14 @@ const ScrollToTop = () => {
 // on redirige vers /reset-password en conservant le fragment.
 const RecoveryRedirect = () => {
   const navigate = useNavigate();
+  const dejaRedirige = useRef(false);
   const location = useLocation();
   useEffect(() => {
-    const hash = window.location.hash;
-    if (hash.includes("type=recovery") && location.pathname !== "/reset-password") {
-      navigate(`/reset-password${hash}`, { replace: true });
+    // Supabase peut avoir déjà lu et effacé le fragment : on reprend celui du chargement.
+    const hash = window.location.hash || FRAGMENT_INITIAL;
+    if (estLienRecuperation(hash) && location.pathname !== "/reset-password" && !dejaRedirige.current) {
+      dejaRedirige.current = true;
+      navigate(`/reset-password${window.location.hash}`, { replace: true });
     }
   }, [location.pathname, navigate]);
   return null;

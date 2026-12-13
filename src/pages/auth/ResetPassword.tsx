@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import AuthLayout from "@/components/auth/AuthLayout";
 import { boutonEnvoi, champ, libelle } from "@/components/auth/classes";
 import Requis from "@/components/Requis";
+import { FRAGMENT_INITIAL, lireLienAuth } from "@/lib/lienAuth";
 
 const ResetPassword = () => {
   const navigate = useNavigate();
@@ -12,18 +13,27 @@ const ResetPassword = () => {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [etat, setEtat] = useState<"verification" | "pret" | "invalide">("verification");
   const [done, setDone] = useState(false);
 
-  // Supabase envoie le token via le fragment d'URL (#access_token=...)
-  // Il faut attendre que la session soit établie
+  // Le lien de l'e-mail arrive avec « #access_token=…&type=recovery ». Supabase le lit dès le chargement
+  // du site, souvent AVANT l'affichage de cette page (chargée à la demande) : l'événement
+  // PASSWORD_RECOVERY est alors déjà passé. On regarde donc aussi s'il y a une session ouverte.
   useEffect(() => {
-    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") {
-        setReady(true);
-      }
+    const lien = lireLienAuth(window.location.hash || FRAGMENT_INITIAL);
+    if (lien.erreur) {
+      setEtat("invalide");
+      return;
+    }
+    let fini = false;
+    const pret = () => { if (!fini) { fini = true; setEtat("pret"); } };
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY" || session) pret();
     });
-    return () => listener.subscription.unsubscribe();
+    void supabase.auth.getSession().then(({ data }) => { if (data.session) pret(); });
+    // Sans session au bout de 15 s, le lien n'a pas été accepté (déjà utilisé, expiré ou incomplet).
+    const minuteur = window.setTimeout(() => { if (!fini) { fini = true; setEtat("invalide"); } }, 15_000);
+    return () => { fini = true; window.clearTimeout(minuteur); listener.subscription.unsubscribe(); };
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -62,13 +72,19 @@ const ResetPassword = () => {
     );
   }
 
-  if (!ready) {
+  if (etat !== "pret") {
     return (
       <AuthLayout titre="Nouveau mot de passe" retour={{ to: "/login", libelle: "Retour à la connexion" }}>
         <div className="space-y-3 text-center">
-          <p className="text-sm text-muted-foreground">Vérification du lien en cours…</p>
-          <p className="text-xs text-muted-foreground">
-            Si rien ne se passe, le lien a peut-être expiré.{" "}
+          {etat === "verification" ? (
+            <p className="text-sm text-muted-foreground">Vérification du lien en cours…</p>
+          ) : (
+            <p className="text-sm text-foreground" role="alert">
+              Ce lien n'est plus valide : il a déjà servi ou il a expiré. Un lien ne sert qu'une fois
+              et reste valable 1 heure. Demandez-en un nouveau et cliquez sur le dernier e-mail reçu.
+            </p>
+          )}
+          <p className="text-sm">
             <Link to="/forgot-password" className="text-terracotta hover:underline">
               Demander un nouveau lien
             </Link>

@@ -1,3 +1,5 @@
+// Lu en premier : garde le fragment des liens Supabase (#access_token=…) avant que le client ne l'efface.
+import "./lib/lienAuth";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
